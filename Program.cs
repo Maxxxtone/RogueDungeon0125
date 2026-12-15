@@ -13,11 +13,66 @@ namespace RogueDungeon0125
             Console.OutputEncoding = Encoding.Unicode;
             int playerHealth = 100, maxHealth = 100, gold = 0,
                 posX = 0, posY = 0;
+            // "Предмет;Еда;5;6
+            string[] inventory = new string[10];
             //для карты
-            int mapWidth = 10, mapHeight = 10, playerInputPosition = 15, 
-                hudCursorPosition = 13;
+            int mapWidth = 10, mapHeight = 10, playerInputPosition = 15,
+                hudCursorPosition = 13, inventoryOffsetLeft = 25;
             // интерактивные объекты
             int goldX, goldY, trapX, trapY;
+            // бд предметов
+            string[] itemsDatabase =
+            {
+                "Лук;Еда;5",
+                "Ракушка;Ресурс;2",
+                "Хлеб;Еда;10",
+                "Листочек;Ресурс;1"
+            };
+
+            Random itemsRandomizer = new Random();
+            string[] items = new string[itemsRandomizer.Next(3, 6)];
+            for (int i = 0; i < items.Length; i++)
+            {
+                // получаем предмет из БД
+                string item = itemsDatabase[itemsRandomizer.Next(0, itemsDatabase.Length)];
+                // генерим случайное значение кол-ва
+                int amount = itemsRandomizer.Next(2, 9);
+                // добавляем в items
+                items[i] = item + ";" + amount;
+            }
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                // проверку на такой же предм в инвентаре
+                var itemData = items[i].Split(';');
+                bool itemFound = false;
+                for (int j = 0; j < inventory.Length; j++)
+                {
+                    if (string.IsNullOrWhiteSpace(inventory[j]))
+                        continue;
+                    var slotData = inventory[j].Split(';');
+                    // нашли такой же предмет, увеличиваем кол-во
+                    if (slotData[0].ToLower() == itemData[0].ToLower())
+                    {
+                        int newAmount = int.Parse(slotData[3]) + int.Parse(itemData[3]);
+                        slotData[3] = newAmount.ToString();
+                        inventory[j] = string.Join(";", slotData);
+                        itemFound = true;
+                        break;
+                    }
+                }
+                if (itemFound)
+                    continue;
+
+                for (int j = 0; j < inventory.Length; j++)
+                {
+                    if (string.IsNullOrEmpty(inventory[j]))
+                    {
+                        inventory[j] = items[i];
+                        break;
+                    }
+                }
+            }
 
             Random rnd = new Random();
 
@@ -65,6 +120,17 @@ namespace RogueDungeon0125
             // передвижение игрока
             while (true)
             {
+                // вывод инвентаря
+                for (int i = 0; i < inventory.Length; i++)
+                {
+                    Console.SetCursorPosition(inventoryOffsetLeft, i);
+                    string output;
+                    if (string.IsNullOrEmpty(inventory[i]))
+                        output = $"{i} - []";
+                    else
+                        output = $"{i} - {inventory[i]}";
+                    Console.Write(output.PadRight(40));
+                }
                 // вывод строки состояния
                 Console.SetCursorPosition(0, hudCursorPosition);
                 Console.WriteLine($"♥️[{playerHealth}/{maxHealth}] ${gold,-5}");
@@ -96,6 +162,36 @@ namespace RogueDungeon0125
                         break;
                     case ConsoleKey.Escape:
                         return;
+                    default:
+                        // получение слота инвентаря
+                        if (char.IsDigit(key.KeyChar))
+                        {
+                            int index = int.Parse(key.KeyChar.ToString());
+                            // по индексу проверить есть ли предмет
+                            if (!string.IsNullOrWhiteSpace(inventory[index]))
+                            {
+                                // использовать предмет
+                                // "Лук;Еда;5;3".Split(';') -> ["Лук", "Еда", "5", "3"]
+                                var itemData = inventory[index].Split(';');
+                                // эффектор предмета
+                                if (itemData[1].ToLower() == "еда")
+                                {
+                                    playerHealth += int.Parse(itemData[2]);
+                                }
+                                else if(itemData[1].ToLower() == "ресурс")
+                                {
+                                    gold += int.Parse(itemData[2]);
+                                }
+                                int newAmount = int.Parse(itemData[3]) - 1;
+                                itemData[3] = newAmount.ToString();
+                                if(newAmount > 0)
+                                    inventory[index] = string.Join(";", itemData);
+                                else
+                                    inventory[index] = "";
+                            }
+                        }
+                        // обновить ячейку инвентаря
+                        break;
                 }
                 Console.SetCursorPosition(posX, posY);
                 Console.Write("#");
@@ -109,7 +205,7 @@ namespace RogueDungeon0125
                     goldX = goldY = -1;
                 }
                 // наступили на ловушку
-                else if(posX/2 == trapX && posY == trapY)
+                else if (posX / 2 == trapX && posY == trapY)
                 {
                     playerHealth -= 10;
                     trapX = trapY = -1;
